@@ -1,0 +1,14 @@
+# 构建产物
+boot/*.bin
+
+# bochs 运行时产物
+hd60M.img
+hd60M.img.lock
+bochsout.txt
+
+# 预编译的 bochs 运行环境，体积大，不入库
+bin/
+share/
+
+# 编辑器
+.vscode/

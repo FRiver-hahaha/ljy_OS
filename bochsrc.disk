@@ -1,0 +1,29 @@
+###############################################################
+# Configuration file for Bochs
+###############################################################
+
+# 1. 设置内存大小 (32MB)
+megs: 32
+
+# 2. 设置 BIOS 和 VGA BIOS 的路径（已根据你的路径修改）
+romimage: file=/home/friver/bochs/share/bochs/BIOS-bochs-latest
+vgaromimage: file=/home/friver/bochs/share/bochs/VGABIOS-lgpl-latest.bin
+
+# 3. 启动顺序：从硬盘启动
+boot: disk
+
+# 4. 日志输出文件
+log: bochsout.txt
+
+# 5. 关闭鼠标，打开键盘映射（已根据你的路径修改）
+mouse: enabled=0
+keyboard: keymap=/home/friver/bochs/share/bochs/keymaps/x11-pc-us.map
+# 6. 硬盘配置
+# 注意：这里假设你当前目录下有一个名为 hd60M.img 的硬盘镜像文件。
+# 如果你还没有创建，或者文件名不一样，请修改 path= 后面的名字。
+ata0: enabled=1, ioaddr1=0x1f0, ioaddr2=0x3f0, irq=14
+ata0-master: type=disk, path="hd60M.img", mode=flat, cylinders=121, heads=16, spt=63
+
+# 7. 开启 GDB 调试支持（可选，书上有提到）
+# 如果你不需要用 GDB 远程调试，可以在前面加个 # 注释掉
+# gdbstub: enabled=1, port=1234, text_base=0, data_base=0, bss_base=0
