@@ -1,8 +1,8 @@
 # ---------------------------------------------------------------
-# 汇编 boot/mbr.S、boot/loader.S，并把它们写进 hd60M.img
+# 汇编 boot/mbr.S、boot/loader.S，编译 kernel/main.c，并把它们写进 hd60M.img
 #
 #   make         汇编 + 写盘（.bin 没了会自动重新生成）
-#   make clean   删掉 boot 下的 .bin，镜像里的内容不受影响
+#   make clean   删掉 boot 下的 .bin 和 kernel 下的 .o/.bin，镜像里的内容不受影响
 #   make run     启动 bochs
 #   make dbg     带调试器启动
 #   make unlock  清掉上次残留的镜像锁
@@ -29,6 +29,14 @@ LOADER_BIN := boot/loader.bin
 # 要和 boot.inc 里的 LOADER_BASE_SECTOR 对上
 LOADER_SEC := 2
 
+CC         := gcc
+LD         := ld
+KERNEL_OBJ := kernel/main.o
+PRINT_OBJ  := lib/kernel/print.o
+KERNEL_BIN := kernel/kernel.bin
+# 要和 boot.inc 里的 KERNEL_START_SECTOR 对上
+KERNEL_SEC := 9
+
 .PHONY: all clean run dbg unlock check-nasm
 
 all: check-nasm $(IMG)
@@ -43,14 +51,24 @@ $(MBR_BIN): boot/mbr.S $(INC)/boot.inc
 $(LOADER_BIN): boot/loader.S $(INC)/boot.inc
 	$(NASM) -I $(INC)/ -o $@ $<
 
-$(IMG): $(MBR_BIN) $(LOADER_BIN)
+$(KERNEL_OBJ): kernel/main.c lib/kernel/print.h lib/stdint.h
+	$(CC) -m32 -ffreestanding -fno-pic -fno-stack-protector -fno-builtin -fcf-protection=none -I lib -I lib/kernel -c -o $@ $<
+
+$(PRINT_OBJ): lib/kernel/print.S
+	$(NASM) -f elf -o $@ $<
+
+$(KERNEL_BIN): $(KERNEL_OBJ) $(PRINT_OBJ)
+	$(LD) -m elf_i386 -Ttext 0xc0001500 -e main -o $@ $(KERNEL_OBJ) $(PRINT_OBJ)
+
+$(IMG): $(MBR_BIN) $(LOADER_BIN) $(KERNEL_BIN)
 	@if [ ! -f $@ ]; then \
 	  echo "镜像不存在，先建一个空的 $@"; \
 	  truncate -s $$(( $(CYL) * $(HEAD) * $(SPT) * 512 )) $@; \
 	fi
 	dd if=$(MBR_BIN)    of=$@ bs=512 seek=0 conv=notrunc status=none
 	dd if=$(LOADER_BIN) of=$@ bs=512 seek=$(LOADER_SEC) conv=notrunc status=none
-	@echo "已写入：$(MBR_BIN) -> 第 0 扇区，$(LOADER_BIN) -> 第 $(LOADER_SEC) 扇区"
+	dd if=$(KERNEL_BIN) of=$@ bs=512 seek=$(KERNEL_SEC) conv=notrunc status=none
+	@echo "已写入：$(MBR_BIN) -> 第 0 扇区，$(LOADER_BIN) -> 第 $(LOADER_SEC) 扇区，$(KERNEL_BIN) -> 第 $(KERNEL_SEC) 扇区"
 
 run:
 	$(BOCHS) -f bochsrc.disk -q
@@ -63,5 +81,5 @@ unlock:
 	@echo "镜像锁已清掉"
 
 clean:
-	rm -f $(MBR_BIN) $(LOADER_BIN)
-	@echo "已删掉 .bin，make 会重新生成"
+	rm -f $(MBR_BIN) $(LOADER_BIN) $(KERNEL_BIN) $(KERNEL_OBJ) $(PRINT_OBJ)
+	@echo "已删掉 .bin/.o，make 会重新生成"

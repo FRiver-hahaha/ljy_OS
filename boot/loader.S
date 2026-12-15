@@ -210,6 +210,52 @@ p_mode_start:
     mov ax, SELECTOR_VIDEO
     mov gs, ax
 
+    ; 先把 kernel.bin 读进 0x70000 的临时区（此时还没开分页，直接按物理地址写）
+    mov eax, KERNEL_START_SECTOR
+    mov ebx, KERNEL_BIN_BASE_ADDR
+    mov ecx, 200                 ; 200 * 512 = 100KB，够放现在这个小内核
+    call rd_disk_m_32
+
+    ; 创建页目录和页表
+    call setup_page
+
+    ; ------------------------------------------
+    ; 开启分页
+    ; ------------------------------------------
+    ; 先把当前 GDTR 的内容存回 gdt_ptr，下面要改 GDT 的基址和显存段描述符
+    sgdt [gdt_ptr]
+
+    ; 显存段是第 3 个描述符，高 4 字节里第 24~31 位是段基址的高 8 位
+    ; 或上 0xC0000000 之后，显存段基址从 0xB8000 变成 0xC00B8000
+    mov ebx, [gdt_ptr + 2]
+    or dword [ebx + 0x18 + 4], 0xc0000000
+
+    ; GDT 本身的基址也加上 0xC0000000，搬到内核的高地址
+    add dword [gdt_ptr + 2], 0xc0000000
+
+    ; 栈指针同样挪到高地址
+    add esp, 0xc0000000
+
+    ; 把页目录的物理地址交给 cr3
+    mov eax, PAGE_DIR_TABLE_POS
+    mov cr3, eax
+
+    ; 打开 cr0 的 PG 位（第 31 位）
+    mov eax, cr0
+    or eax, 0x80000000
+    mov cr0, eax
+
+    ; 页已经开了，用新的 GDT 基址重新加载
+    lgdt [gdt_ptr]
+
+    ; 重新加载 gs：不重新 mov gs 的话，寄存器里缓存的还是旧的 0xB8000
+    mov ax, SELECTOR_VIDEO
+    mov gs, ax
+
+    ; 用远跳转重新加载 CS（GDT 已经换了基址），顺带刷新流水线
+    jmp SELECTOR_CODE:enter_kernel
+
+enter_kernel:
     ; 第 1 行行首（每行 80 字符，每个字符 2 字节）
     mov esi, 160
     mov ecx, memmsg_len
@@ -239,7 +285,173 @@ p_mode_start:
     add esi, 2
     loop .print_hex
 
-    jmp $
+    ; 分页已经开了，往第 2 行写个 V 证明显存还能访问
+    mov byte [gs:320], 'V'
+    mov byte [gs:321], 0x4f
+
+    ; 把 kernel.bin 里的各个段拷到链接地址（这时栈还是 loader 的）
+    call kernel_init
+
+    ; 切到内核栈：0xc009f000 是书里的内核栈顶，映射到物理 0x9f000
+    mov esp, 0xc009f000
+
+    ; 跳到内核入口
+    jmp KERNEL_ENTRY_POINT
+
+; ==========================================
+; 读磁盘：eax=起始扇区，ebx=目标地址，ecx=扇区数
+; ==========================================
+rd_disk_m_32:
+    mov esi, eax                ; 备份 eax
+    mov di, cx                  ; 备份扇区数
+
+    mov dx, 0x1f2
+    mov al, cl
+    out dx, al                  ; 第 1 步：要读的扇区数
+
+    mov eax, esi                ; 恢复 eax
+
+    mov dx, 0x1f3
+    out dx, al                  ; 第 2 步：LBA 低 8 位
+    mov cl, 8
+    shr eax, cl
+    mov dx, 0x1f4
+    out dx, al                  ; LBA 中 8 位
+    shr eax, cl
+    mov dx, 0x1f5
+    out dx, al                  ; LBA 高 8 位
+    shr eax, cl
+    and al, 0x0f
+    or al, 0xe0                 ; 第 3 步：LBA 模式 + 主盘
+    mov dx, 0x1f6
+    out dx, al
+
+    mov dx, 0x1f7
+    mov al, 0x20
+    out dx, al                  ; 第 4 步：发读命令
+
+.not_ready:
+    nop
+    in al, dx                   ; 读状态
+    and al, 0x88
+    cmp al, 0x08
+    jnz .not_ready              ; 等 DRQ
+
+    ; 第 5 步：从 0x1f0 读数据
+    mov ax, di
+    mov dx, 256
+    mul dx
+    mov cx, ax
+    mov dx, 0x1f0
+
+.go_on_read:
+    in ax, dx
+    mov [ebx], ax
+    add ebx, 2
+    loop .go_on_read
+    ret
+
+; ==========================================
+; 5. 创建页目录及页表
+; ==========================================
+setup_page:
+    ; 先把页目录占用的空间逐字节清 0 (4KB = 4096 字节)
+    mov ecx, 4096
+    mov esi, 0
+.clear_page_dir:
+    mov byte [PAGE_DIR_TABLE_POS + esi], 0
+    inc esi
+    loop .clear_page_dir
+
+    ; 开始创建页目录项 (PDE)
+    mov eax, PAGE_DIR_TABLE_POS
+    add eax, 0x1000             ; 此时 eax 为第一个页表的位置 (0x101000)
+    mov ebx, eax                ; 此处为 ebx 赋值，是为 .create_pte 做准备
+
+    ; 将页目录项 0 和 0xc00 都存为第一个页表的地址
+    ; 这样 0x00000000~0x000FFFFF 和 0xC0000000~0xC00FFFFF 指向同一物理内存
+    or eax, PG_US_U | PG_RW_W | PG_P
+    mov [PAGE_DIR_TABLE_POS + 0x0], eax    ; 第 1 个目录项 (0x00000000)
+    mov [PAGE_DIR_TABLE_POS + 0xc00], eax  ; 索引 768 (0xc0000000)，0xc00/4=768
+
+    ; 使最后一个目录项指向页目录表自己的地址 (自映射)
+    sub eax, 0x1000                        ; eax 恢复为 0x100000
+    mov [PAGE_DIR_TABLE_POS + 4092], eax   ; 索引 1023 指向页目录自身
+
+    ; 下面创建页表项 (PTE)
+    mov ecx, 256                ; 1MB 低端内存 / 每页大小 4KB = 256
+    mov esi, 0
+    mov edx, PG_US_U | PG_RW_W | PG_P      ; 属性为 7: US=1, RW=1, P=1
+.create_pte:
+    mov [ebx + esi*4], edx      ; ebx 为第一个页表的地址 0x101000
+    add edx, 4096               ; 指向下一个物理页
+    inc esi
+    loop .create_pte
+
+    ; 创建内核其他页表的 PDE (索引 769~1022)
+    mov eax, PAGE_DIR_TABLE_POS
+    add eax, 0x2000             ; 此时 eax 为第二个页表的位置 (0x102000)
+    or eax, PG_US_U | PG_RW_W | PG_P
+    mov ebx, PAGE_DIR_TABLE_POS
+    mov ecx, 254                ; 索引 769~1022，共 254 个
+    mov esi, 769
+.create_kernel_pde:
+    mov [ebx + esi*4], eax
+    inc esi
+    add eax, 0x1000             ; 下一个页表位置 (+4KB)
+    loop .create_kernel_pde
+
+    ret
+
+; ==========================================
+; 7. 按 ELF 程序头把 kernel.bin 的段拷到链接地址
+; ==========================================
+kernel_init:
+    xor eax, eax
+    xor ebx, ebx                     ; ebx 记录程序头表地址
+    xor ecx, ecx                     ; cx 记录程序头数量
+    xor edx, edx                     ; dx 记录程序头大小
+
+    mov dx, [KERNEL_BIN_BASE_ADDR + 42]    ; e_phentsize，程序头大小
+    mov ebx, [KERNEL_BIN_BASE_ADDR + 28]   ; e_phoff，程序头表在文件中的偏移
+    add ebx, KERNEL_BIN_BASE_ADDR          ; 程序头表的物理地址
+
+    mov cx, [KERNEL_BIN_BASE_ADDR + 44]    ; e_phnum，程序头数量
+
+.each_segment:
+    cmp byte [ebx + 0], PT_NULL      ; 未使用的程序头跳过
+    je .PTNULL
+
+    ; 按从右往左的顺序压 mem_cpy 的参数
+    push dword [ebx + 16]            ; p_filesz，size
+    mov eax, [ebx + 4]               ; p_offset
+    add eax, KERNEL_BIN_BASE_ADDR    ; 该段在内存里的源地址
+    push eax                         ; src
+    push dword [ebx + 8]             ; p_vaddr，目的地址
+    call mem_cpy
+    add esp, 12                      ; 清掉三个参数
+
+.PTNULL:
+    add ebx, edx                     ; 下一个程序头
+    loop .each_segment
+    ret
+
+; ==========================================
+; 逐字节拷贝 mem_cpy(dst, src, size)
+; 参数从栈上取
+; ==========================================
+mem_cpy:
+    cld
+    push ebp
+    mov ebp, esp
+    push ecx                         ; rep 用到了 ecx，外层循环的 ecx 得留着
+    mov edi, [ebp + 8]               ; dst
+    mov esi, [ebp + 12]              ; src
+    mov ecx, [ebp + 16]              ; size
+    rep movsb
+    pop ecx
+    pop ebp
+    ret
 
 loadermsg db '2 loader in real.' ; 注意：原书这里放在了最后，大小写和标点不要错
 memmsg db 'total mem = 0x'

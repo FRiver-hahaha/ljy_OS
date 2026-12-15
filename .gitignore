@@ -1,5 +1,9 @@
 # 构建产物
 boot/*.bin
+kernel/*.o
+kernel/*.bin
+lib/kernel/*.o
+kernel.bin
 
 # bochs 运行时产物
 hd60M.img

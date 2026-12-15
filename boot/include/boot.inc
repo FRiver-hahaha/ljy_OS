@@ -6,6 +6,25 @@
 LOADER_BASE_ADDR equ 0x900
 LOADER_START_SECTOR equ 0x2
 
+; ---------------- 分页相关 ----------------
+; 定义页目录表物理地址：1MB 处 (0x100000)
+PAGE_DIR_TABLE_POS  equ 0x100000
+
+; 页目录项 / 页表项属性
+PG_P    equ 1b      ; Present 位：1 表示在内存中
+PG_RW_R equ 00b     ; Read/Write 位：00 表示只读
+PG_RW_W equ 10b     ; Read/Write 位：10 表示可读写
+PG_US_S equ 000b    ; User/Supervisor 位：特权级 0/1/2 可访问(系统级)
+PG_US_U equ 100b    ; User/Supervisor 位：所有特权级可访问(用户级)
+
+; ---------------- 内核信息 ----------------
+KERNEL_START_SECTOR  equ 0x9           ; kernel.bin 所在扇区号
+KERNEL_BIN_BASE_ADDR equ 0x70000       ; kernel.bin 加载到内存的临时物理地址
+KERNEL_ENTRY_POINT   equ 0xc0001500    ; 内核入口虚拟地址 (链接时 -Ttext 0xc0001500)
+
+; ELF 程序头类型
+PT_NULL equ 0
+
 ; ---------------- 段描述符属性 ----------------
 ; 每个常量只占自己那几位，靠加法拼成高 4 字节
 ; 位置：G=23, D=22, L=21, AVL=20, LIMIT2=19~16, P=15, DPL=14~13, S=12, TYPE=11~8
