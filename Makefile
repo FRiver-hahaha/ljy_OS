@@ -31,9 +31,9 @@ LOADER_SEC := 2
 
 CC         := gcc
 LD         := ld
-KERNEL_CFLAGS := -m32 -ffreestanding -fno-pic -fno-stack-protector -fno-builtin -fcf-protection=none -I kernel -I lib -I lib/kernel
-KERNEL_DEPS   := kernel/global.h kernel/interrupt.h kernel/init.h lib/kernel/print.h lib/kernel/io.h lib/stdint.h
-KERNEL_OBJS   := kernel/main.o kernel/interrupt.o kernel/init.o kernel/kernel.o
+KERNEL_CFLAGS := -m32 -ffreestanding -fno-pic -fno-stack-protector -fno-builtin -fcf-protection=none -I kernel -I device -I lib -I lib/kernel
+KERNEL_DEPS   := kernel/global.h kernel/interrupt.h kernel/init.h device/timer.h lib/kernel/print.h lib/kernel/io.h lib/stdint.h
+KERNEL_OBJS   := kernel/main.o kernel/interrupt.o kernel/init.o kernel/kernel.o device/timer.o
 PRINT_OBJ  := lib/kernel/print.o
 KERNEL_BIN := kernel/kernel.bin
 # 要和 boot.inc 里的 KERNEL_START_SECTOR 对上
@@ -54,6 +54,9 @@ $(LOADER_BIN): boot/loader.S $(INC)/boot.inc
 	$(NASM) -I $(INC)/ -o $@ $<
 
 kernel/%.o: kernel/%.c $(KERNEL_DEPS)
+	$(CC) $(KERNEL_CFLAGS) -c -o $@ $<
+
+device/%.o: device/%.c $(KERNEL_DEPS)
 	$(CC) $(KERNEL_CFLAGS) -c -o $@ $<
 
 kernel/kernel.o: kernel/kernel.S

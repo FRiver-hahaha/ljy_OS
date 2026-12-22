@@ -48,6 +48,7 @@ static void pic_init(void) {
     /* 打开主片上 IR0，也就是目前只接受时钟产生的中断 */
     outb(PIC_M_DATA, 0xfe);
     outb(PIC_S_DATA, 0xff);
+    put_str("pic_init done\n");
 }
 
 static void make_idt_desc(struct gate_desc* p_gdesc, uint8_t attr, intr_handler function) {
@@ -64,7 +65,7 @@ static void idt_desc_init(void) {
     for (i = 0; i < IDT_DESC_CNT; i++) {
         make_idt_desc(&idt[i], IDT_DESC_ATTR_DPL0, intr_entry_table[i]);
     }
-    put_str("   idt_desc_init done\n");
+    put_str("idt_desc_init done\n");
 }
 
 /* 通用的中断处理函数，一般用在异常出现时的处理 */
@@ -74,21 +75,28 @@ static void general_intr_handler(uint8_t vec_nr) {
     if (vec_nr == 0x27 || vec_nr == 0x2f) {
         return;
     }
-    put_str("int vector : 0x");
+    put_str("int vector: 0x");
     put_int(vec_nr);
     put_char('\n');
 }
 
-/* 完成一般中断处理函数注册及异常名称注册 */
-static void exception_init(void) {
-    int i;
-    for (i = 0; i < IDT_DESC_CNT; i++) {
+/* 注册默认处理函数 */
+static void general_intr_init(void) {
+    for (int i = 0; i < IDT_DESC_CNT; i++) {
         /* idt_table 数组中的函数是在进入中断后根据中断向量号调用的
          * 见 kernel/kernel.S 的 call [idt_table + %1*4] */
         idt_table[i] = general_intr_handler;
         // 默认为 general_intr_handler
         // 以后会由 register_handler 来注册具体处理函数
         intr_name[i] = "unknown";       // 先统一赋值为 unknown
+    }
+}
+
+/* 异常名称注册 */
+static void exception_init(void) {
+    int i;
+    for (i = 0; i < IDT_DESC_CNT; i++) {
+        intr_name[i] = "unknown";
     }
     intr_name[0]  = "#DE Divide Error";
     intr_name[1]  = "#DB Debug Exception";
@@ -115,8 +123,9 @@ static void exception_init(void) {
 /* 完成有关中断的所有初始化工作 */
 void idt_init(void) {
     put_str("idt_init start\n");
-    exception_init();     // 异常名初始化并注册通常的中断处理函数
+    exception_init();     // 异常名初始化
     idt_desc_init();      // 初始化中断描述符表
+    general_intr_init();  // 注册默认中断处理函数
     pic_init();           // 初始化 8259A
 
     /* 加载 idt */
