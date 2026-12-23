@@ -6,6 +6,9 @@
 
 #define IDT_DESC_CNT 0x21     // 目前总共支持的中断数
 
+#define EFLAGS_IF 0x00000200  // eflags 寄存器中的 if 位为 1
+#define GET_EFLAGS(EFLAG_VAR) asm volatile("pushfl; popl %0" : "=g" (EFLAG_VAR))
+
 /* 中断门描述符结构体 */
 struct gate_desc {
     uint16_t func_offset_low_word;
@@ -80,23 +83,16 @@ static void general_intr_handler(uint8_t vec_nr) {
     put_char('\n');
 }
 
-/* 注册默认处理函数 */
-static void general_intr_init(void) {
-    for (int i = 0; i < IDT_DESC_CNT; i++) {
+/* 完成一般中断处理函数注册及异常名称注册 */
+static void exception_init(void) {
+    int i;
+    for (i = 0; i < IDT_DESC_CNT; i++) {
         /* idt_table 数组中的函数是在进入中断后根据中断向量号调用的
          * 见 kernel/kernel.S 的 call [idt_table + %1*4] */
         idt_table[i] = general_intr_handler;
         // 默认为 general_intr_handler
         // 以后会由 register_handler 来注册具体处理函数
         intr_name[i] = "unknown";       // 先统一赋值为 unknown
-    }
-}
-
-/* 异常名称注册 */
-static void exception_init(void) {
-    int i;
-    for (i = 0; i < IDT_DESC_CNT; i++) {
-        intr_name[i] = "unknown";
     }
     intr_name[0]  = "#DE Divide Error";
     intr_name[1]  = "#DB Debug Exception";
@@ -123,13 +119,50 @@ static void exception_init(void) {
 /* 完成有关中断的所有初始化工作 */
 void idt_init(void) {
     put_str("idt_init start\n");
-    exception_init();     // 异常名初始化
     idt_desc_init();      // 初始化中断描述符表
-    general_intr_init();  // 注册默认中断处理函数
+    exception_init();     // 异常名初始化并注册通常的中断处理函数
     pic_init();           // 初始化 8259A
 
     /* 加载 idt */
     uint64_t idt_operand = ((sizeof(idt) - 1) | ((uint64_t)((uint32_t)idt) << 16));
     asm volatile("lidt %0" : : "m" (idt_operand));
     put_str("idt_init done\n");
+}
+
+/* 开中断并返回开中断前的状态 */
+enum intr_status intr_enable(void) {
+    enum intr_status old_status;
+    if (INTR_ON == intr_get_status()) {
+        old_status = INTR_ON;
+        return old_status;
+    } else {
+        old_status = INTR_OFF;
+        asm volatile("sti"); // 开中断, sti 指令将 IF 位置 1
+        return old_status;
+    }
+}
+
+/* 关中断,并且返回关中断前的状态 */
+enum intr_status intr_disable(void) {
+    enum intr_status old_status;
+    if (INTR_ON == intr_get_status()) {
+        old_status = INTR_ON;
+        asm volatile("cli" : : : "memory"); // 关中断, cli 指令将 IF 位置 0
+        return old_status;
+    } else {
+        old_status = INTR_OFF;
+        return old_status;
+    }
+}
+
+/* 将中断状态设置为 status */
+enum intr_status intr_set_status(enum intr_status status) {
+    return status & INTR_ON ? intr_enable() : intr_disable();
+}
+
+/* 获取当前中断状态 */
+enum intr_status intr_get_status(void) {
+    uint32_t eflags = 0;
+    GET_EFLAGS(eflags);
+    return (EFLAGS_IF & eflags) ? INTR_ON : INTR_OFF;
 }
