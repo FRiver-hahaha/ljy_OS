@@ -32,10 +32,11 @@ LOADER_SEC := 2
 CC         := gcc
 LD         := ld
 KERNEL_CFLAGS := -m32 -ffreestanding -fno-pic -fno-stack-protector -fno-builtin -fcf-protection=none -I kernel -I device -I lib -I lib/kernel
-KERNEL_DEPS   := kernel/global.h kernel/interrupt.h kernel/init.h kernel/debug.h device/timer.h lib/kernel/print.h lib/kernel/io.h lib/stdint.h
+KERNEL_DEPS   := kernel/global.h kernel/interrupt.h kernel/init.h kernel/debug.h device/timer.h lib/kernel/print.h lib/kernel/io.h lib/kernel/bitmap.h lib/string.h lib/stdint.h
 KERNEL_OBJS   := kernel/main.o kernel/interrupt.o kernel/init.o kernel/kernel.o kernel/debug.o device/timer.o
 PRINT_OBJ  := lib/kernel/print.o
 STRING_OBJ := lib/string.o
+BITMAP_OBJ := lib/kernel/bitmap.o
 KERNEL_BIN := kernel/kernel.bin
 # 要和 boot.inc 里的 KERNEL_START_SECTOR 对上
 KERNEL_SEC := 9
@@ -69,8 +70,8 @@ $(PRINT_OBJ): lib/kernel/print.S
 lib/%.o: lib/%.c $(KERNEL_DEPS)
 	$(CC) $(KERNEL_CFLAGS) -c -o $@ $<
 
-$(KERNEL_BIN): $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ)
-	$(LD) -m elf_i386 -Ttext 0xc0001500 -e main -o $@ $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ)
+$(KERNEL_BIN): $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ) $(BITMAP_OBJ)
+	$(LD) -m elf_i386 -Ttext 0xc0001500 -e main -o $@ $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ) $(BITMAP_OBJ)
 
 $(IMG): $(MBR_BIN) $(LOADER_BIN) $(KERNEL_BIN)
 	@if [ ! -f $@ ]; then \
@@ -93,5 +94,5 @@ unlock:
 	@echo "镜像锁已清掉"
 
 clean:
-	rm -f $(MBR_BIN) $(LOADER_BIN) $(KERNEL_BIN) $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ)
+	rm -f $(MBR_BIN) $(LOADER_BIN) $(KERNEL_BIN) $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ) $(BITMAP_OBJ)
 	@echo "已删掉 .bin/.o，make 会重新生成"

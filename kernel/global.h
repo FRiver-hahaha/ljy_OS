@@ -2,6 +2,10 @@
 #define __KERNEL_GLOBAL_H
 #include "stdint.h"
 
+#define bool int
+#define true 1
+#define false 0
+
 #define RPL0 0
 #define RPL1 1
 #define RPL2 2
