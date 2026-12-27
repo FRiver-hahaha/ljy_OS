@@ -32,8 +32,8 @@ LOADER_SEC := 2
 CC         := gcc
 LD         := ld
 KERNEL_CFLAGS := -m32 -ffreestanding -fno-pic -fno-stack-protector -fno-builtin -fcf-protection=none -I kernel -I device -I lib -I lib/kernel
-KERNEL_DEPS   := kernel/global.h kernel/interrupt.h kernel/init.h kernel/debug.h device/timer.h lib/kernel/print.h lib/kernel/io.h lib/kernel/bitmap.h lib/string.h lib/stdint.h
-KERNEL_OBJS   := kernel/main.o kernel/interrupt.o kernel/init.o kernel/kernel.o kernel/debug.o device/timer.o
+KERNEL_DEPS   := kernel/global.h kernel/interrupt.h kernel/init.h kernel/debug.h kernel/memory.h device/timer.h lib/kernel/print.h lib/kernel/io.h lib/kernel/bitmap.h lib/string.h lib/stdint.h
+KERNEL_OBJS   := kernel/main.o kernel/interrupt.o kernel/init.o kernel/kernel.o kernel/debug.o kernel/memory.o device/timer.o
 PRINT_OBJ  := lib/kernel/print.o
 STRING_OBJ := lib/string.o
 BITMAP_OBJ := lib/kernel/bitmap.o
