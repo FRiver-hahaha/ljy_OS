@@ -32,12 +32,14 @@ LOADER_SEC := 2
 CC         := gcc
 LD         := ld
 KERNEL_CFLAGS := -m32 -ffreestanding -fno-pic -fno-stack-protector -fno-builtin -fcf-protection=none -I thread -I kernel -I device -I lib -I lib/kernel
-KERNEL_DEPS   := thread/thread.h kernel/global.h kernel/interrupt.h kernel/init.h kernel/debug.h kernel/memory.h device/timer.h lib/kernel/print.h lib/kernel/io.h lib/kernel/bitmap.h lib/string.h lib/stdint.h
+KERNEL_DEPS   := thread/thread.h kernel/global.h kernel/interrupt.h kernel/init.h kernel/debug.h kernel/memory.h device/timer.h lib/kernel/print.h lib/kernel/io.h lib/kernel/bitmap.h lib/kernel/list.h lib/string.h lib/stdint.h
 KERNEL_OBJS   := kernel/main.o kernel/interrupt.o kernel/init.o kernel/kernel.o kernel/debug.o kernel/memory.o device/timer.o
 PRINT_OBJ  := lib/kernel/print.o
 STRING_OBJ := lib/string.o
 BITMAP_OBJ := lib/kernel/bitmap.o
 THREAD_OBJ := thread/thread.o
+SWITCH_OBJ := thread/switch.o
+LIST_OBJ   := lib/kernel/list.o
 KERNEL_BIN := kernel/kernel.bin
 # 要和 boot.inc 里的 KERNEL_START_SECTOR 对上
 KERNEL_SEC := 9
@@ -65,6 +67,9 @@ device/%.o: device/%.c $(KERNEL_DEPS)
 thread/%.o: thread/%.c $(KERNEL_DEPS)
 	$(CC) $(KERNEL_CFLAGS) -c -o $@ $<
 
+thread/switch.o: thread/switch.S
+	$(NASM) -f elf -o $@ $<
+
 kernel/kernel.o: kernel/kernel.S
 	$(NASM) -f elf -o $@ $<
 
@@ -74,8 +79,8 @@ $(PRINT_OBJ): lib/kernel/print.S
 lib/%.o: lib/%.c $(KERNEL_DEPS)
 	$(CC) $(KERNEL_CFLAGS) -c -o $@ $<
 
-$(KERNEL_BIN): $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ) $(BITMAP_OBJ) $(THREAD_OBJ)
-	$(LD) -m elf_i386 -Ttext 0xc0001500 -e main -o $@ $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ) $(BITMAP_OBJ) $(THREAD_OBJ)
+$(KERNEL_BIN): $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ) $(BITMAP_OBJ) $(LIST_OBJ) $(THREAD_OBJ) $(SWITCH_OBJ)
+	$(LD) -m elf_i386 -Ttext 0xc0001500 -e main -o $@ $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ) $(BITMAP_OBJ) $(LIST_OBJ) $(THREAD_OBJ) $(SWITCH_OBJ)
 
 $(IMG): $(MBR_BIN) $(LOADER_BIN) $(KERNEL_BIN)
 	@if [ ! -f $@ ]; then \
@@ -98,5 +103,5 @@ unlock:
 	@echo "镜像锁已清掉"
 
 clean:
-	rm -f $(MBR_BIN) $(LOADER_BIN) $(KERNEL_BIN) $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ) $(BITMAP_OBJ) $(THREAD_OBJ)
+	rm -f $(MBR_BIN) $(LOADER_BIN) $(KERNEL_BIN) $(KERNEL_OBJS) $(PRINT_OBJ) $(STRING_OBJ) $(BITMAP_OBJ) $(LIST_OBJ) $(THREAD_OBJ) $(SWITCH_OBJ)
 	@echo "已删掉 .bin/.o，make 会重新生成"

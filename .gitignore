@@ -4,6 +4,8 @@ kernel/*.o
 kernel/*.bin
 lib/kernel/*.o
 lib/*.o
+device/*.o
+thread/*.o
 kernel.bin
 
 # bochs 运行时产物
