@@ -4,7 +4,7 @@
 #include "io.h"
 #include "print.h"
 
-#define IDT_DESC_CNT 0x21     // 目前总共支持的中断数
+#define IDT_DESC_CNT 0x30     // 目前总共支持的中断数
 
 #define EFLAGS_IF 0x00000200  // eflags 寄存器中的 if 位为 1
 #define GET_EFLAGS(EFLAG_VAR) asm volatile("pushfl; popl %0" : "=g" (EFLAG_VAR))
@@ -48,9 +48,9 @@ static void pic_init(void) {
     outb(PIC_S_DATA, 0x02);   // ICW3：设置从片连接到主片的 IR2 引脚
     outb(PIC_S_DATA, 0x01);   // ICW4：8086 模式，正常 EOI
 
-    /* 打开主片上 IR0，也就是目前只接受时钟产生的中断 */
-    outb(PIC_M_DATA, 0xfe);
-    outb(PIC_S_DATA, 0xff);
+    /* 测试键盘，只打开键盘中断，其他全部关闭 */
+    outb(PIC_M_DATA, 0xfd);   // 主片，只开 IR1(键盘)
+    outb(PIC_S_DATA, 0xff);   // 从片全关
     put_str("pic_init done\n");
 }
 

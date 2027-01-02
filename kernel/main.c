@@ -15,9 +15,7 @@ int main(void) {
     thread_start("k_thread_b", 8, k_thread_b, "argB ");
 
     intr_enable();
-    while(1) {
-        console_put_str("Main ");
-    };
+    while(1);
     return 0;
 }
 
