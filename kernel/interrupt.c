@@ -49,7 +49,7 @@ static void pic_init(void) {
     outb(PIC_S_DATA, 0x01);   // ICW4：8086 模式，正常 EOI
 
     /* 测试键盘，只打开键盘中断，其他全部关闭 */
-    outb(PIC_M_DATA, 0xfd);   // 主片，只开 IR1(键盘)
+    outb(PIC_M_DATA, 0xfc);   // 主片，开 IR0(时钟) 和 IR1(键盘)
     outb(PIC_S_DATA, 0xff);   // 从片全关
     put_str("pic_init done\n");
 }

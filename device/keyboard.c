@@ -104,6 +104,8 @@ static char keymap[][2] = {
 /* 其他按键暂不处理 */
 };
 
+struct ioqueue kbd_buf;   // 定义键盘缓冲区
+
 /* 键盘中断处理程序 */
 static void intr_keyboard_handler(void) {
     /* 这次中断发生前的上一次中断, 以下任意三个键是否有按下 */
@@ -185,7 +187,12 @@ static void intr_keyboard_handler(void) {
 
         /* 只处理 ASCII 码不为 0 的键 */
         if (cur_char) {
-            put_char(cur_char);
+            /* 若 kbd_buf 中未满并且待加入的 cur_char 不为 0，
+             * 则将其加入到缓冲区 kbd_buf 中 */
+            if (!ioq_full(&kbd_buf)) {
+                put_char(cur_char); // 临时的
+                ioq_putchar(&kbd_buf, cur_char);
+            }
             return;
         }
 
@@ -209,6 +216,7 @@ static void intr_keyboard_handler(void) {
 /* 键盘初始化 */
 void keyboard_init() {
     put_str("keyboard init start\n");
+    ioqueue_init(&kbd_buf);
     register_handler(0x21, intr_keyboard_handler);
     put_str("keyboard init done\n");
 }
